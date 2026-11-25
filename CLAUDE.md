@@ -141,3 +141,35 @@ pnpm deploy
 - Do not add new CORS origins without discussing it first.
 - Do not store user content (writings, bios) in anything other than D1.
 - Do not add external npm dependencies without a clear reason — the Worker bundle size matters.
+
+## AI routes — `src/routes/ai.ts`
+
+The `/ai` route handles all Cloudflare Workers AI requests.
+
+**Models:**
+- `@cf/meta/llama-3.2-3b-instruct` — creative commands (`complete`, `suggest-rhyme`, `rewrite`, `suggest-title`, `suggest-slug`) — streaming via `text/event-stream`
+- `@cf/meta/llama-3.1-8b-instruct-fp8` — content classification (`classify-warnings`) — non-streaming, better reasoning
+
+**Available commands:**
+
+| Command | Method | Description |
+|---|---|---|
+| `complete` | POST | Continue writing from selected text |
+| `suggest-rhyme` | POST | Suggest rhyming words |
+| `rewrite` | POST | Rewrite selection in a different style |
+| `suggest-title` | POST | Suggest a title for the writing |
+| `suggest-slug` | POST | Suggest a URL slug |
+| `classify-warnings` | POST | Detect sensitive content tags |
+
+**`classify-warnings` response format:**
+```json
+{ "warnings": ["erotic", "violence", "suicide", "drugs", "abuse", "trauma", "love", "nature", "humor"] }
+```
+
+Classification uses a hybrid approach:
+1. Deterministic keyword pre-filter (catches unambiguous explicit content)
+2. AI thematic classification (detects literary themes and disturbing imagery even in metaphors)
+
+**AI response parsing:** CF Workers AI may return either `{ response: string }` or `{ choices: [{ message: { content: string } }] }`. The route handles both formats.
+
+**Error handling:** Wrap AI calls in try/catch — return `{ _error: string, warnings: [] }` instead of a 500.

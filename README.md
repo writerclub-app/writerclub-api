@@ -111,6 +111,14 @@ The `DB` binding (D1) is declared in `wrangler.jsonc`.
 | `GET` | `/follows/:username/followers` | ❌ | List followers |
 | `GET` | `/follows/:username/following` | ❌ | List following |
 
+### AI
+
+| Method | Route | Auth | Description |
+|--------|-------|------|--------------|
+| `POST` | `/ai` | ✅ | Run an AI command (`complete`, `suggest-rhyme`, `rewrite`, `suggest-title`, `suggest-slug`, `classify-warnings`) |
+
+> `classify-warnings` uses `@cf/meta/llama-3.1-8b-instruct-fp8`. All other commands use `@cf/meta/llama-3.2-3b-instruct` with streaming (`text/event-stream`).
+
 ### Likes
 
 | Method | Route | Auth | Description |
@@ -134,7 +142,8 @@ writerclub-api/
 │   │   ├── writings.ts
 │   │   ├── profiles.ts
 │   │   ├── follows.ts
-│   │   └── likes.ts
+│   │   ├── likes.ts
+│   │   └── ai.ts
 │   └── db/
 │       └── schema.sql    # D1 schema (profiles, writings, follows, likes)
 ├── test/
