@@ -9,6 +9,7 @@ type WritingRow = {
   title: string
   slug: string
   excerpt: string | null
+  content: string | null
   category_name: string | null
   published_at: string
   author_id: string
@@ -156,6 +157,86 @@ export const resolvers = {
         )
         .bind(slug)
         .first<WritingRow>()
+    },
+
+    reviewWriting: async (
+      _: unknown,
+      { writingId }: { writingId: string },
+      { db, authId, ai }: GraphQLContext,
+    ) => {
+      console.log('[reviewWriting] start — authId:', authId, 'writingId:', writingId, 'ai:', typeof ai)
+      if (!authId) throw new Error('Unauthorized')
+
+      const writing = await db
+        .prepare(
+          `SELECT id, title, content FROM writings WHERE local_id = ? AND author_id = ?`,
+        )
+        .bind(writingId, authId)
+        .first<{ id: string; title: string; content: string | null }>()
+
+      console.log('[reviewWriting] writing found:', !!writing)
+      if (!writing) throw new Error('Writing not found or access denied')
+
+      const text = writing.content?.trim()
+      console.log('[reviewWriting] text length:', text?.length)
+      if (!text) throw new Error('Writing has no content to review')
+
+      const prompt = `Você é um editor literário experiente. Revise o texto abaixo com atenção ao estilo, clareza, coesão e impacto emocional. Responda APENAS em JSON válido, sem markdown, no seguinte formato:
+{
+  "feedback": "<parágrafo geral de feedback em português>",
+  "suggestions": ["<sugestão 1>", "<sugestão 2>", "<sugestão 3>"]
+}
+
+Título: ${writing.title}
+
+Texto:
+${text.slice(0, 3000)}`
+
+      console.log('[reviewWriting] calling ai.run...')
+      let rawResult: unknown
+      try {
+        rawResult = await ai.run('@cf/meta/llama-4-scout-17b-16e-instruct' as Parameters<Ai['run']>[0], {
+          messages: [{ role: 'user', content: prompt }],
+          max_tokens: 512,
+        })
+      } catch (aiErr) {
+        console.error('[reviewWriting] ai.run error:', aiErr)
+        throw aiErr
+      }
+
+      console.log('[reviewWriting] ai raw result type:', typeof rawResult, 'keys:', rawResult && typeof rawResult === 'object' ? Object.keys(rawResult as object) : 'N/A')
+      console.log('[reviewWriting] ai raw result:', JSON.stringify(rawResult)?.slice(0, 300))
+
+      // Llama 4 Scout pode retornar { response } ou { choices: [{ message: { content } }] }
+      let raw = ''
+      if (rawResult && typeof rawResult === 'object') {
+        const r = rawResult as Record<string, unknown>
+        if (typeof r.response === 'string') {
+          raw = r.response
+        } else if (Array.isArray(r.choices) && r.choices.length > 0) {
+          const choice = r.choices[0] as Record<string, unknown>
+          const msg = choice.message as Record<string, unknown> | undefined
+          raw = (msg?.content as string) ?? ''
+        } else if (typeof r.content === 'string') {
+          raw = r.content
+        }
+      }
+
+      console.log('[reviewWriting] extracted raw text:', raw.slice(0, 200))
+      let parsed: { feedback: string; suggestions: string[] }
+      try {
+        const jsonStart = raw.indexOf('{')
+        const jsonEnd = raw.lastIndexOf('}')
+        parsed = JSON.parse(raw.slice(jsonStart, jsonEnd + 1))
+      } catch (parseErr) {
+        console.error('[reviewWriting] parse error:', parseErr, 'raw:', raw)
+        throw new Error('Could not parse AI response')
+      }
+
+      return {
+        feedback: parsed.feedback ?? '',
+        suggestions: Array.isArray(parsed.suggestions) ? parsed.suggestions : [],
+      }
     },
   },
 

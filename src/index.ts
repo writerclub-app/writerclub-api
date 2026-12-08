@@ -30,11 +30,15 @@ app.route('/likes', likes)
 app.route('/ai', ai)
 
 // ── GraphQL ───────────────────────────────────────────────────────────────────
-// Cobre leitura social (feed, perfil, writing) e mutations de follow/like.
-// As rotas REST de escrita (POST /writings, auth, ai) são mantidas separadas.
-app.all('/graphql', (c) => {
-  const yoga = createGraphQLHandler(c.env)
-  return yoga.fetch(c.req.raw, c.env)
+app.all('/graphql', async (c) => {
+  console.log('[graphql handler] env keys:', Object.keys(c.env))
+  try {
+    const yoga = createGraphQLHandler(c.env)
+    return yoga.fetch(c.req.raw, c.env)
+  } catch (err) {
+    console.error('[graphql handler] error:', err)
+    throw err
+  }
 })
 
 export default app

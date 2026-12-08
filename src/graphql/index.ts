@@ -2,12 +2,7 @@
 import { createYoga, createSchema } from 'graphql-yoga'
 import { typeDefs } from './schema'
 import { resolvers } from './resolvers'
-import { buildContext } from './context'
-
-type Bindings = {
-  DB: D1Database
-  JWT_SECRET: string
-}
+import { buildContext, type Bindings } from './context'
 
 export function createGraphQLHandler(env: Bindings) {
   const schema = createSchema({ typeDefs, resolvers })

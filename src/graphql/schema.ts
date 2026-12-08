@@ -46,6 +46,11 @@ export const typeDefs = /* GraphQL */ `
     following: Boolean!
   }
 
+  type WritingReview {
+    feedback: String!
+    suggestions: [String!]!
+  }
+
   type Query {
     """Feed público paginado — não requer autenticação"""
     feed(page: Int): WritingPage!
@@ -58,6 +63,9 @@ export const typeDefs = /* GraphQL */ `
 
     """Writing individual pelo slug"""
     writing(slug: String!): Writing
+
+    """Revisão de um writing pelo Llama via Workers AI — requer autenticação"""
+    reviewWriting(writingId: ID!): WritingReview!
   }
 
   type Mutation {
