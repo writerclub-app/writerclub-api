@@ -7,6 +7,7 @@ import { auth } from './routes/auth'
 import { profiles } from './routes/profiles'
 import { follows } from './routes/follows'
 import { ai } from './routes/ai'
+import { createGraphQLHandler } from './graphql'
 
 type Bindings = { DB: D1Database; AI: Ai; JWT_SECRET: string }
 
@@ -20,11 +21,20 @@ app.use('*', cors({
 
 app.get('/', (c) => c.json({ ok: true, service: 'writerclub-api' }))
 
+// ── REST ──────────────────────────────────────────────────────────────────────
 app.route('/writings', writings)
 app.route('/auth', auth)
 app.route('/profiles', profiles)
 app.route('/follows', follows)
 app.route('/likes', likes)
 app.route('/ai', ai)
+
+// ── GraphQL ───────────────────────────────────────────────────────────────────
+// Cobre leitura social (feed, perfil, writing) e mutations de follow/like.
+// As rotas REST de escrita (POST /writings, auth, ai) são mantidas separadas.
+app.all('/graphql', (c) => {
+  const yoga = createGraphQLHandler(c.env)
+  return yoga.fetch(c.req.raw, c.env)
+})
 
 export default app
