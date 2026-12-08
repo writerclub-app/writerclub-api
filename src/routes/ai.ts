@@ -10,6 +10,11 @@ export const ai = new Hono<{ Bindings: Bindings; Variables: Variables }>()
 type AICommand = 'complete' | 'suggest-rhyme' | 'rewrite' | 'suggest-title' | 'suggest-slug'
 type AILanguage = 'pt' | 'en' | 'es' | 'it'
 
+// Single Workers AI model for every route in this file. Cloudflare retired
+// @cf/meta/llama-3.1-8b-instruct-fp8 and @cf/meta/llama-3.2-3b-instruct on 2026-11-20
+// (calls fail with HTTP 410 / error 5028). Check the model catalog before changing this.
+const AI_MODEL = '@cf/meta/llama-4-scout-17b-16e-instruct' as unknown as keyof AiModels
+
 function languageInstruction(language?: AILanguage): string {
   if (language === 'pt') return 'IMPORTANT: You MUST respond ONLY in Brazilian Portuguese (Português do Brasil). Do not use any other language.'
   if (language === 'en') return 'IMPORTANT: You MUST respond ONLY in English. Do not use any other language.'
@@ -102,7 +107,7 @@ ai.post('/', authMiddleware, async (c) => {
   const prompt = buildPrompt(command, context.slice(0, 4000), selection, language)
 
   const stream = await c.env.AI.run(
-    '@cf/meta/llama-3.2-3b-instruct' as unknown as keyof AiModels,
+    AI_MODEL,
     {
       messages: [{ role: 'user', content: prompt }],
       stream: true,
@@ -200,7 +205,7 @@ ai.post('/classify-warnings', authMiddleware, async (c) => {
 
   try {
     const result = await c.env.AI.run(
-      '@cf/meta/llama-3.1-8b-instruct-fp8' as unknown as keyof AiModels,
+      AI_MODEL,
       {
         messages: [{ role: 'user', content: userPrompt }],
         stream: false,
@@ -233,6 +238,7 @@ ai.post('/classify-warnings', authMiddleware, async (c) => {
       warnings = VALID_TAGS.filter(tag => new RegExp(`\\b${tag}\\b`, 'i').test(raw))
     }
   } catch (err) {
+    console.error('[classify-warnings] AI call failed:', err)
     return c.json({ warnings: [], _debug_raw: '', _error: String(err) }, 200)
   }
 
