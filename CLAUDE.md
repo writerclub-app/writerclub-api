@@ -19,7 +19,7 @@ src/index.ts         → app entry, CORS, route mounting (REST + GraphQL)
 src/middleware/
   auth.ts            → authMiddleware (enforces JWT) + verifyToken (soft check)
 src/routes/
-  auth.ts            → POST /auth/token
+  auth.ts            → POST /auth/token (OAuth), /auth/register and /auth/login (email + password)
   writings.ts        → CRUD for writings
   profiles.ts        → profile upsert, /me routes, public /:username
   follows.ts         → follow/unfollow + follower/following lists
@@ -150,6 +150,13 @@ No GraphQL, `hasMore` é detectado buscando `PAGE_SIZE + 1` itens e cortando o �
 ```ts
 return c.json({ error: 'Descriptive message' }, 404)
 ```
+
+## Authentication
+
+- **OAuth (Google; Microsoft planned):** the frontend gets the identity from the provider and calls `POST /auth/token` with the `authId` to receive a JWT.
+- **Email + password:** `POST /auth/register` (password ≥ 8 characters, `username` normalized to `[a-z0-9_]`, `409` on duplicate email/username) and `POST /auth/login`. Passwords are hashed with PBKDF2-SHA256 (200,000 iterations, 16-byte salt) through Web Crypto, stored as `pbkdf2:<salt>:<hash>` in `profiles.password_hash` (`null` for OAuth users). Login failures return a generic "Email ou senha incorretos" so account existence is not revealed.
+- **JWT:** HS256, valid for 7 days, `sub` = `authId`, signed with `JWT_SECRET`.
+- The error messages in the `/auth` routes are in Portuguese.
 
 ## Database schema
 
