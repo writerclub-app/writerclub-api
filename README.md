@@ -90,7 +90,9 @@ The `DB` binding (D1) and `AI` binding (Workers AI) are declared in `wrangler.js
 
 | Method | Route | Auth | Description |
 |--------|-------|------|-------------|
-| `POST` | `/auth/token` | ❌ | Generate a JWT for the given `authId` |
+| `POST` | `/auth/token` | ❌ | Generate a JWT for the given `authId` (OAuth login) |
+| `POST` | `/auth/register` | ❌ | Create an account with email + password (min. 8 characters) and `username`; returns `token`, `authId`, `username` (`409` if the email or username is taken) |
+| `POST` | `/auth/login` | ❌ | Log in with email + password; returns `token`, `authId`, `username`, `displayName`, `avatarUrl` (`401` on wrong credentials) |
 
 ### Writings
 
