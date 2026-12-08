@@ -238,34 +238,34 @@ Classification uses a hybrid approach:
 
 ## AI — GraphQL (`src/graphql/resolvers.ts`)
 
-### `reviewWriting(id: String!): WritingReview`
+### `reviewWriting(writingId: ID!): WritingReview!`
 
-Performs a full structured review of a writing. Requires auth (`authId` in context).
+Performs a structured review of a writing. Requires auth (`authId` in context).
 
 **Model:** `@cf/meta/llama-4-scout-17b-16e-instruct`
 
 **Flow:**
 1. Fetches writing from D1 by `local_id` + `author_id` (ownership check)
 2. Strips HTML tags from content
-3. Sends to Llama 4 Scout with a structured review prompt
+3. Sends to Llama 4 Scout with a review prompt requesting JSON
 4. Parses JSON response into `WritingReview` fields
 
 **GraphQL type:**
 ```graphql
 type WritingReview {
-  grammar: String!
-  style: String!
-  coherence: String!
-  suggestions: String!
-  overall: String!
+  feedback: String!
+  suggestions: [String!]!
 }
 ```
+
+- `feedback` — parágrafo geral do editor literário em português
+- `suggestions` — array de sugestões específicas de melhoria
 
 **AI response parsing:** Llama 4 Scout may return different structures. The resolver handles all known formats:
 - `result.response` (string)
 - `result.choices[0].message.content` (OpenAI-compatible)
 - `result.content` (string)
 
-**Error handling:** Returns a `WritingReview` with error messages in each field rather than throwing — the UI shows them gracefully.
+**Error handling:** Throws `Error('Could not parse AI response')` on parse failure — graphql-yoga surfaces it as a GraphQL error to the client.
 
 **Important:** The `AI` binding must be declared in `wrangler.jsonc` and the `Bindings` type in `context.ts` must include `AI: Ai`. Never redeclare `Bindings` locally in `index.ts` — always import from `context.ts`.
