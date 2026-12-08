@@ -181,15 +181,17 @@ export const resolvers = {
       console.log('[reviewWriting] text length:', text?.length)
       if (!text) throw new Error('Writing has no content to review')
 
-      const prompt = `Você é um editor literário experiente. Revise o texto abaixo com atenção ao estilo, clareza, coesão e impacto emocional. Responda APENAS em JSON válido, sem markdown, no seguinte formato:
+      const prompt = `You are an experienced literary editor. Review the text below with attention to style, clarity, cohesion and emotional impact. Respond with valid JSON only, no markdown, in exactly this format:
 {
-  "feedback": "<parágrafo geral de feedback em português>",
-  "suggestions": ["<sugestão 1>", "<sugestão 2>", "<sugestão 3>"]
+  "feedback": "<general feedback paragraph>",
+  "suggestions": ["<suggestion 1>", "<suggestion 2>", "<suggestion 3>"]
 }
 
-Título: ${writing.title}
+Write the feedback and the suggestions in the same language as the text being reviewed.
 
-Texto:
+Title: ${writing.title}
+
+Text:
 ${text.slice(0, 3000)}`
 
       console.log('[reviewWriting] calling ai.run...')
@@ -207,7 +209,7 @@ ${text.slice(0, 3000)}`
       console.log('[reviewWriting] ai raw result type:', typeof rawResult, 'keys:', rawResult && typeof rawResult === 'object' ? Object.keys(rawResult as object) : 'N/A')
       console.log('[reviewWriting] ai raw result:', JSON.stringify(rawResult)?.slice(0, 300))
 
-      // Llama 4 Scout pode retornar { response } ou { choices: [{ message: { content } }] }
+      // Llama 4 Scout may return { response } or { choices: [{ message: { content } }] }
       let raw = ''
       if (rawResult && typeof rawResult === 'object') {
         const r = rawResult as Record<string, unknown>

@@ -119,14 +119,15 @@ ai.post('/', authMiddleware, async (c) => {
   })
 })
 
-// POST /ai/classify-warnings — classifica avisos de conteúdo (não streaming)
+// POST /ai/classify-warnings — classify content warnings (non-streaming)
 ai.post('/classify-warnings', authMiddleware, async (c) => {
   const body = await c.req.json<{ text: string }>()
   const { text } = body
 
   if (!text) return c.json({ error: 'text is required' }, 400)
 
-  // Pré-filtro de palavras-chave para tags sensíveis (determinístico, não depende do modelo)
+  // Keyword pre-filter for sensitive tags (deterministic, independent of the model).
+  // Keywords are intentionally multilingual (PT/EN) — they match the text, not the prompt.
   const KEYWORD_RULES: Record<string, string[]> = {
     erotic: ['bdsm', 'sexo explícito', 'pornô', 'pornografia', 'cena de nudez', 'nudez corporal', 'fetiche sexual', 'conteúdo adulto', 'explicit sex', 'sexual act', 'nude scene'],
     violence: ['gore', 'sangue jorrando', 'decapitação', 'esquartejamento', 'tortura explícita'],
@@ -207,7 +208,7 @@ ai.post('/classify-warnings', authMiddleware, async (c) => {
       }
     ) as { response?: string }
 
-    // Suporta dois formatos: { response } (Workers AI simples) e chat completion { choices }
+    // Supports two formats: { response } (plain Workers AI) and chat completion { choices }
     const resp = result as Record<string, unknown>
     if (typeof resp.response === 'string') {
       raw = resp.response.trim()
@@ -217,7 +218,7 @@ ai.post('/classify-warnings', authMiddleware, async (c) => {
       raw = choices?.[0]?.message?.content?.trim() ?? JSON.stringify(resp)
     }
 
-    // Tentativa 1: extrair array JSON do texto (suporta aspas simples)
+    // Attempt 1: extract a JSON array from the text (supports single quotes)
     try {
       const normalized = raw.replace(/'/g, '"')
       const match = normalized.match(/\[[\s\S]*?\]/)
@@ -225,9 +226,9 @@ ai.post('/classify-warnings', authMiddleware, async (c) => {
         const parsed = JSON.parse(match[0]) as unknown[]
         warnings = parsed.filter((t): t is string => VALID_TAGS.includes(t as string))
       }
-    } catch { /* segue para fallback */ }
+    } catch { /* fall through to the fallback */ }
 
-    // Tentativa 2: fallback — extrai qualquer tag válida mencionada no texto
+    // Attempt 2: fallback — extract any valid tag mentioned in the text
     if (warnings.length === 0) {
       warnings = VALID_TAGS.filter(tag => new RegExp(`\\b${tag}\\b`, 'i').test(raw))
     }
@@ -235,7 +236,7 @@ ai.post('/classify-warnings', authMiddleware, async (c) => {
     return c.json({ warnings: [], _debug_raw: '', _error: String(err) }, 200)
   }
 
-  // Mescla tags do pré-filtro com as do AI (sem duplicatas)
+  // Merge the pre-filter tags with the AI's (no duplicates)
   const merged = Array.from(new Set([...keywordTags, ...warnings]))
     .filter((t): t is string => VALID_TAGS.includes(t))
 

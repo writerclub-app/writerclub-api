@@ -36,23 +36,24 @@ jobs:
         run: |
           DIFF=$(cat /tmp/pr.diff | head -c 28000)
 
-          CONTEXT="Você é um code reviewer experiente em TypeScript, Hono, Cloudflare Workers e GraphQL.
+          CONTEXT="You are an experienced code reviewer for TypeScript, Hono, Cloudflare Workers and GraphQL.
 
-          Padrões deste projeto (writerclub-api):
-          - Cloudflare Worker com Hono v4 + graphql-yoga + D1 (SQLite)
-          - Nunca usar string interpolation em queries SQL — sempre .bind()
-          - Nunca redeclarar o tipo Bindings localmente — importar de context.ts
-          - Sempre usar local_id (não id) ao receber IDs do frontend nas writings
-          - Nunca hardcodar secrets — tudo em variáveis de ambiente do Cloudflare
-          - Nunca desabilitar CORS ou ampliar além das 3 origens permitidas
-          - REST para escrita/deleção/auth/AI streaming; GraphQL para leitura social e AI estruturado
-          - Sempre que adicionar uma rota REST, registrá-la em src/index.ts
-          - Erros sempre retornam JSON: { error: 'mensagem' }
+          Project standards (writerclub-api):
+          - Cloudflare Worker with Hono v4 + graphql-yoga + D1 (SQLite)
+          - Never use string interpolation in SQL queries — always .bind()
+          - Never redeclare the Bindings type locally — import it from context.ts
+          - Always use local_id (not id) when receiving writing IDs from the frontend
+          - Never hardcode secrets — everything lives in Cloudflare environment variables
+          - Never disable CORS or widen it beyond the 3 allowed origins
+          - REST for writes/deletes/auth/AI streaming; GraphQL for social reads and structured AI
+          - Whenever you add a REST route, register it in src/index.ts
+          - Errors always return JSON: { error: 'message' }
 
-          Revise o diff abaixo. Seja direto e objetivo. Aponte apenas problemas reais — não faça elogios genéricos.
-          Organize o feedback em seções: 🐛 Bugs, 🔒 Segurança, 📐 Padrões do projeto, 🏷️ TypeScript.
-          Se não houver nada a apontar numa seção, omita-a.
-          Finalize com um resumo de 1 linha: ✅ Aprovado, ⚠️ Aprovado com ressalvas ou ❌ Necessita correções."
+          Review the diff below. Be direct and objective. Point out only real problems — no generic praise.
+          Organize the feedback in sections: 🐛 Bugs, 🔒 Security, 📐 Project Patterns, 🏷️ TypeScript.
+          If there is nothing to report in a section, omit it.
+          Write the review in English.
+          End with a one-line summary: ✅ Approved, ⚠️ Approved with remarks or ❌ Needs changes."
 
           PAYLOAD=$(jq -n \
             --arg ctx "$CONTEXT" \
@@ -71,7 +72,7 @@ jobs:
             -H "Content-Type: application/json" \
             -d "$PAYLOAD")
 
-          REVIEW=$(echo "$RESPONSE" | jq -r '.candidates[0].content.parts[0].text // "Não foi possível gerar o review."')
+          REVIEW=$(echo "$RESPONSE" | jq -r '.candidates[0].content.parts[0].text // "Could not generate the review."')
 
           COMMENT="## 🤖 AI Code Review\n\n${REVIEW}\n\n---\n*Powered by Gemini 2.0 Flash*"
 
