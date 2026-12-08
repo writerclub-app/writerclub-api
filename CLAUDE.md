@@ -200,6 +200,10 @@ Para monitorar logs em tempo real após o deploy:
 npx wrangler tail
 ```
 
+**CI (GitHub Actions):**
+- `.github/workflows/deploy.yml` deploys the Worker with Wrangler. It runs on **Node 22** (Wrangler requires Node ≥ 22.12) and needs the `CLOUDFLARE_API_TOKEN` repository secret.
+- `.github/workflows/ai-review.yml` runs on pull requests: it sends the diff to Gemini 2.0 Flash and posts the review as a PR comment. It needs the `GEMINI_API_KEY` repository secret. The review is written in English.
+
 ## What not to do
 
 - Do not use `any` types — keep all Hono generics explicit.
@@ -212,9 +216,11 @@ npx wrangler tail
 
 The `/ai` route handles creative AI commands via streaming.
 
-**Models:**
-- `@cf/meta/llama-3.2-3b-instruct` — creative commands (`complete`, `suggest-rhyme`, `rewrite`, `suggest-title`, `suggest-slug`) — streaming via `text/event-stream`
-- `@cf/meta/llama-3.1-8b-instruct-fp8` — content classification (`classify-warnings`) — non-streaming, better reasoning
+**Model:** `@cf/meta/llama-4-scout-17b-16e-instruct`, set once as `AI_MODEL` in `src/routes/ai.ts` and shared by every command:
+- creative commands (`complete`, `suggest-rhyme`, `rewrite`, `suggest-title`, `suggest-slug`) — streaming via `text/event-stream`
+- content classification (`classify-warnings`) — non-streaming
+
+> Cloudflare retired `@cf/meta/llama-3.2-3b-instruct` and `@cf/meta/llama-3.1-8b-instruct-fp8` on 2026-11-20 (calls fail with HTTP 410 / error 5028). Check the Workers AI model catalog before changing `AI_MODEL`.
 
 **Available commands:**
 
@@ -235,6 +241,10 @@ The `/ai` route handles creative AI commands via streaming.
 Classification uses a hybrid approach:
 1. Deterministic keyword pre-filter (catches unambiguous explicit content)
 2. AI thematic classification (detects literary themes and disturbing imagery even in metaphors)
+
+The keyword lists are mostly Portuguese, and the final result is the union of keyword tags and AI tags — the model cannot remove a tag the pre-filter added.
+
+**Known limitation:** if the AI call fails, the route logs the error and responds `200` with `warnings: []` and `_error` (the keyword-filter tags are not returned in that case).
 
 ## AI — GraphQL (`src/graphql/resolvers.ts`)
 
@@ -258,8 +268,8 @@ type WritingReview {
 }
 ```
 
-- `feedback` — parágrafo geral do editor literário em português
-- `suggestions` — array de sugestões específicas de melhoria
+- `feedback` — general editor feedback paragraph, written in the same language as the reviewed text
+- `suggestions` — array of specific improvement suggestions
 
 **AI response parsing:** Llama 4 Scout may return different structures. The resolver handles all known formats:
 - `result.response` (string)

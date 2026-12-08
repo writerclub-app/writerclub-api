@@ -17,7 +17,7 @@ REST + GraphQL API for [WriterClub](https://writerclub.app) — a Cloudflare Wor
 
 ## Prerequisites
 
-- Node.js 18+
+- Node.js 22.12+ (required by Wrangler v4)
 - pnpm
 - Cloudflare account with Workers and D1 enabled
 - Wrangler authenticated (`wrangler login`)
@@ -77,6 +77,13 @@ Set in the Cloudflare dashboard (Workers → Settings → Variables):
 
 The `DB` binding (D1) and `AI` binding (Workers AI) are declared in `wrangler.jsonc`.
 
+### GitHub Actions secrets
+
+| Secret | Used by |
+|--------|---------|
+| `CLOUDFLARE_API_TOKEN` | `deploy.yml` — Wrangler deploy |
+| `GEMINI_API_KEY` | `ai-review.yml` — AI code review comments on pull requests |
+
 ## Endpoints
 
 ### Auth
@@ -120,7 +127,7 @@ The `DB` binding (D1) and `AI` binding (Workers AI) are declared in `wrangler.js
 |--------|-------|------|--------------|
 | `POST` | `/ai` | ✅ | Run an AI command (`complete`, `suggest-rhyme`, `rewrite`, `suggest-title`, `suggest-slug`, `classify-warnings`) |
 
-> `classify-warnings` uses `@cf/meta/llama-3.1-8b-instruct-fp8`. All other commands use `@cf/meta/llama-3.2-3b-instruct` with streaming (`text/event-stream`).
+> All AI commands, including `classify-warnings`, use `@cf/meta/llama-4-scout-17b-16e-instruct` (`AI_MODEL` in `src/routes/ai.ts`). The creative commands stream via `text/event-stream`; `classify-warnings` does not. Cloudflare retired the Llama 3.1 8B fp8 and Llama 3.2 3B models on 2026-11-20.
 
 ### Likes
 
