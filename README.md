@@ -1,6 +1,6 @@
 # writerclub-api
 
-REST API for [WriterClub](https://writerclub.app) — a Cloudflare Worker built with Hono and D1.
+REST + GraphQL API for [WriterClub](https://writerclub.app) — a Cloudflare Worker built with Hono and D1.
 
 ## Stack
 
@@ -8,7 +8,9 @@ REST API for [WriterClub](https://writerclub.app) — a Cloudflare Worker built 
 |-------|-----------|
 | Runtime | Cloudflare Workers |
 | Framework | [Hono](https://hono.dev) v4 |
+| GraphQL | graphql-yoga |
 | Database | Cloudflare D1 (SQLite) |
+| AI | Cloudflare Workers AI |
 | Auth | JWT (HS256) via `hono/jwt` |
 | Tests | Vitest + `@cloudflare/vitest-plugin` |
 | Deploy | Wrangler v4 |
@@ -34,7 +36,8 @@ pnpm install
 pnpm dev
 ```
 
-Server runs at `http://localhost:8787`.
+Server runs at `http://localhost:8787`.  
+GraphiQL is available at `http://localhost:8787/graphql`.
 
 Apply the schema to the local D1 database on first run:
 
@@ -72,7 +75,7 @@ Set in the Cloudflare dashboard (Workers → Settings → Variables):
 |----------|-------------|
 | `JWT_SECRET` | Secret used to sign and verify JWTs |
 
-The `DB` binding (D1) is declared in `wrangler.jsonc`.
+The `DB` binding (D1) and `AI` binding (Workers AI) are declared in `wrangler.jsonc`.
 
 ## Endpoints
 
@@ -111,7 +114,7 @@ The `DB` binding (D1) is declared in `wrangler.jsonc`.
 | `GET` | `/follows/:username/followers` | ❌ | List followers |
 | `GET` | `/follows/:username/following` | ❌ | List following |
 
-### AI
+### AI (REST)
 
 | Method | Route | Auth | Description |
 |--------|-------|------|--------------|
@@ -127,6 +130,31 @@ The `DB` binding (D1) is declared in `wrangler.jsonc`.
 | `POST` | `/likes/:writingId` | ✅ | Like a writing |
 | `DELETE` | `/likes/:writingId` | ✅ | Unlike a writing |
 
+### GraphQL — `/graphql`
+
+Accepts `GET` and `POST`. GraphiQL UI available in development.
+
+**Queries:**
+
+| Query | Auth | Description |
+|-------|------|-------------|
+| `feed(page, limit)` | ❌ | Paginated public writings feed |
+| `myFeed(page, limit)` | ✅ | Feed from followed users |
+| `profile(username)` | ❌ | Public profile + writings |
+| `writing(id)` | ❌ | Single writing with like count |
+| `reviewWriting(id)` | ✅ | Full AI review of a writing (grammar, style, coherence, suggestions) |
+
+**Mutations:**
+
+| Mutation | Auth | Description |
+|----------|------|-------------|
+| `follow(username)` | ✅ | Follow a user |
+| `unfollow(username)` | ✅ | Unfollow a user |
+| `like(writingId)` | ✅ | Like a writing |
+| `unlike(writingId)` | ✅ | Unlike a writing |
+
+> `reviewWriting` uses `@cf/meta/llama-4-scout-17b-16e-instruct`. All other GraphQL operations use D1 only.
+
 > Routes marked ✅ require `Authorization: Bearer <token>`.
 
 ## Project structure
@@ -134,7 +162,7 @@ The `DB` binding (D1) is declared in `wrangler.jsonc`.
 ```
 writerclub-api/
 ├── src/
-│   ├── index.ts          # Entry point — Hono app + route registration
+│   ├── index.ts          # Entry point — Hono app + route registration (REST + GraphQL)
 │   ├── middleware/
 │   │   └── auth.ts       # authMiddleware (JWT) + verifyToken helper
 │   ├── routes/
@@ -144,6 +172,11 @@ writerclub-api/
 │   │   ├── follows.ts
 │   │   ├── likes.ts
 │   │   └── ai.ts
+│   ├── graphql/
+│   │   ├── index.ts      # createGraphQLHandler — mounts graphql-yoga on /graphql
+│   │   ├── schema.ts     # SDL (typeDefs): Profile, Writing, Query, Mutation
+│   │   ├── resolvers.ts  # Query, Mutation, field resolvers
+│   │   └── context.ts    # GraphQLContext: { db, ai, authId | null }
 │   └── db/
 │       └── schema.sql    # D1 schema (profiles, writings, follows, likes)
 ├── test/

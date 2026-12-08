@@ -4,7 +4,7 @@ Guidelines for working on this codebase with Claude.
 
 ## Project overview
 
-Cloudflare Worker REST API for WriterClub. Built with Hono v4 and Cloudflare D1 (SQLite). Deployed via Wrangler.
+Cloudflare Worker REST + GraphQL API for WriterClub. Built with Hono v4, graphql-yoga, and Cloudflare D1 (SQLite). Deployed via Wrangler.
 
 ## Absolute rules
 
@@ -15,7 +15,7 @@ Cloudflare Worker REST API for WriterClub. Built with Hono v4 and Cloudflare D1 
 ## Architecture
 
 ```
-src/index.ts         → app entry, CORS, route mounting
+src/index.ts         → app entry, CORS, route mounting (REST + GraphQL)
 src/middleware/
   auth.ts            → authMiddleware (enforces JWT) + verifyToken (soft check)
 src/routes/
@@ -24,9 +24,24 @@ src/routes/
   profiles.ts        → profile upsert, /me routes, public /:username
   follows.ts         → follow/unfollow + follower/following lists
   likes.ts           → like/unlike + count
+  ai.ts              → Cloudflare Workers AI commands (REST)
+src/graphql/
+  index.ts           → createGraphQLHandler — mounts graphql-yoga on /graphql
+  schema.ts          → SDL (typeDefs): Profile, Writing, Query, Mutation
+  resolvers.ts       → Query, Mutation, field resolvers (Writing, Profile)
+  context.ts         → GraphQLContext: { db, ai, authId | null }
 src/db/
   schema.sql         → single source of truth for D1 schema
 ```
+
+### REST vs GraphQL — divisão de responsabilidades
+
+| Camada | Rotas | Critério |
+|---|---|---|
+| **REST** | POST /writings, DELETE /writings/:id, PUT /profiles/me, DELETE /profiles/me, POST /profiles, POST /auth/*, POST /ai/* | Escrita, deleção, auth, IA streaming — ações simples sem dados aninhados |
+| **GraphQL** `/graphql` | feed, myFeed, profile, writing, reviewWriting + mutations follow/unfollow/like/unlike | Leitura social com dados compostos; AI review (resposta estruturada); evita N+1 de likes na listagem |
+
+**Regra:** novos endpoints de **leitura social** (que retornam dados aninhados de múltiplas tabelas) e **operações AI não-streaming** com resposta estruturada vão no GraphQL. Escrita, deleção, auth e AI streaming ficam no REST.
 
 ## Coding patterns
 
@@ -68,6 +83,27 @@ if (authHeader?.startsWith('Bearer ')) {
 }
 ```
 
+### GraphQL: auth no contexto, não em middleware
+
+No GraphQL, `authId` é **opcional** no contexto (`string | null`). Mutations protegidas lançam `throw new Error('Unauthorized')` quando `authId` é null. Nunca use `authMiddleware` do Hono dentro de resolvers — o contexto já faz o trabalho.
+
+```ts
+// resolver protegido
+like: async (_, { writingId }, { db, authId }) => {
+  if (!authId) throw new Error('Unauthorized')
+  // ...
+}
+```
+
+### GraphQL: Bindings importados de context.ts
+
+O `index.ts` do GraphQL **importa** `Bindings` de `./context` — nunca redeclara localmente. A redeclaração local causaria que `env.AI` ficasse `undefined` em runtime.
+
+```ts
+// src/graphql/index.ts
+import { buildContext, type Bindings } from './context'
+```
+
 ### Database: always use `.bind()` — never string interpolation
 
 ```ts
@@ -80,6 +116,23 @@ await c.env.DB.prepare('SELECT * FROM profiles WHERE auth_id = ?')
 await c.env.DB.prepare(`SELECT * FROM profiles WHERE auth_id = '${authId}'`)
 ```
 
+### writings table: `local_id` vs `id`
+
+A tabela `writings` tem dois identificadores:
+- `id` — UUID gerado pelo D1 (hex aleatório)
+- `local_id` — UUID gerado pelo IndexedDB do frontend (usado como referência primária pelo cliente)
+
+**Sempre query por `local_id`** quando receber um ID vindo do frontend:
+
+```ts
+// ✅ correto
+db.prepare('SELECT * FROM writings WHERE local_id = ? AND author_id = ?')
+  .bind(writingId, authId)
+
+// ❌ errado — `id` é o UUID interno do D1, não o do frontend
+db.prepare('SELECT * FROM writings WHERE id = ?').bind(writingId)
+```
+
 ### Pagination: consistent pattern across all list endpoints
 
 ```ts
@@ -89,6 +142,8 @@ const offset = (page - 1) * limit
 // ...
 return c.json({ data: results, page, limit })
 ```
+
+No GraphQL, `hasMore` é detectado buscando `PAGE_SIZE + 1` itens e cortando o último.
 
 ### Error responses: always return JSON
 
@@ -127,11 +182,22 @@ pnpm dev          # starts wrangler dev at localhost:8787
 pnpm test         # runs vitest
 ```
 
+O GraphiQL fica disponível em `http://localhost:8787/graphql` durante o dev.
+
 ## Deployment
+
+**Sempre usar `pnpm deploy` (wrangler deploy) para publicar mudanças em produção.** O `wrangler dev --remote` não atualiza o código deployado.
 
 ```bash
 # Run from writerclub-api/
 pnpm deploy
+```
+
+Para monitorar logs em tempo real após o deploy:
+
+```bash
+# Run from writerclub-api/
+npx wrangler tail
 ```
 
 ## What not to do
@@ -142,9 +208,9 @@ pnpm deploy
 - Do not store user content (writings, bios) in anything other than D1.
 - Do not add external npm dependencies without a clear reason — the Worker bundle size matters.
 
-## AI routes — `src/routes/ai.ts`
+## AI routes — REST (`src/routes/ai.ts`)
 
-The `/ai` route handles all Cloudflare Workers AI requests.
+The `/ai` route handles creative AI commands via streaming.
 
 **Models:**
 - `@cf/meta/llama-3.2-3b-instruct` — creative commands (`complete`, `suggest-rhyme`, `rewrite`, `suggest-title`, `suggest-slug`) — streaming via `text/event-stream`
@@ -152,14 +218,14 @@ The `/ai` route handles all Cloudflare Workers AI requests.
 
 **Available commands:**
 
-| Command | Method | Description |
-|---|---|---|
-| `complete` | POST | Continue writing from selected text |
-| `suggest-rhyme` | POST | Suggest rhyming words |
-| `rewrite` | POST | Rewrite selection in a different style |
-| `suggest-title` | POST | Suggest a title for the writing |
-| `suggest-slug` | POST | Suggest a URL slug |
-| `classify-warnings` | POST | Detect sensitive content tags |
+| Command | Description |
+|---|---|
+| `complete` | Continue writing from selected text |
+| `suggest-rhyme` | Suggest rhyming words |
+| `rewrite` | Rewrite selection in a different style |
+| `suggest-title` | Suggest a title for the writing |
+| `suggest-slug` | Suggest a URL slug |
+| `classify-warnings` | Detect sensitive content tags |
 
 **`classify-warnings` response format:**
 ```json
@@ -170,6 +236,36 @@ Classification uses a hybrid approach:
 1. Deterministic keyword pre-filter (catches unambiguous explicit content)
 2. AI thematic classification (detects literary themes and disturbing imagery even in metaphors)
 
-**AI response parsing:** CF Workers AI may return either `{ response: string }` or `{ choices: [{ message: { content: string } }] }`. The route handles both formats.
+## AI — GraphQL (`src/graphql/resolvers.ts`)
 
-**Error handling:** Wrap AI calls in try/catch — return `{ _error: string, warnings: [] }` instead of a 500.
+### `reviewWriting(id: String!): WritingReview`
+
+Performs a full structured review of a writing. Requires auth (`authId` in context).
+
+**Model:** `@cf/meta/llama-4-scout-17b-16e-instruct`
+
+**Flow:**
+1. Fetches writing from D1 by `local_id` + `author_id` (ownership check)
+2. Strips HTML tags from content
+3. Sends to Llama 4 Scout with a structured review prompt
+4. Parses JSON response into `WritingReview` fields
+
+**GraphQL type:**
+```graphql
+type WritingReview {
+  grammar: String!
+  style: String!
+  coherence: String!
+  suggestions: String!
+  overall: String!
+}
+```
+
+**AI response parsing:** Llama 4 Scout may return different structures. The resolver handles all known formats:
+- `result.response` (string)
+- `result.choices[0].message.content` (OpenAI-compatible)
+- `result.content` (string)
+
+**Error handling:** Returns a `WritingReview` with error messages in each field rather than throwing — the UI shows them gracefully.
+
+**Important:** The `AI` binding must be declared in `wrangler.jsonc` and the `Bindings` type in `context.ts` must include `AI: Ai`. Never redeclare `Bindings` locally in `index.ts` — always import from `context.ts`.
