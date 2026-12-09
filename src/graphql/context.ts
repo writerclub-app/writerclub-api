@@ -17,7 +17,6 @@ export async function buildContext(
   request: Request,
   env: Bindings,
 ): Promise<GraphQLContext> {
-  console.log('[buildContext] DB:', typeof env.DB, 'AI:', typeof env.AI, 'JWT:', typeof env.JWT_SECRET)
   const authHeader = request.headers.get('Authorization')
   let authId: string | null = null
 
@@ -26,6 +25,5 @@ export async function buildContext(
     authId = payload?.authId ?? null
   }
 
-  console.log('[buildContext] authId:', authId)
   return { db: env.DB, authId, ai: env.AI }
 }

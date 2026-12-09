@@ -164,7 +164,6 @@ export const resolvers = {
       { writingId }: { writingId: string },
       { db, authId, ai }: GraphQLContext,
     ) => {
-      console.log('[reviewWriting] start — authId:', authId, 'writingId:', writingId, 'ai:', typeof ai)
       if (!authId) throw new Error('Unauthorized')
 
       const writing = await db
@@ -174,11 +173,9 @@ export const resolvers = {
         .bind(writingId, authId)
         .first<{ id: string; title: string; content: string | null }>()
 
-      console.log('[reviewWriting] writing found:', !!writing)
       if (!writing) throw new Error('Writing not found or access denied')
 
       const text = writing.content?.trim()
-      console.log('[reviewWriting] text length:', text?.length)
       if (!text) throw new Error('Writing has no content to review')
 
       const prompt = `You are an experienced literary editor. Review the text below with attention to style, clarity, cohesion and emotional impact. Respond with valid JSON only, no markdown, in exactly this format:
@@ -194,7 +191,6 @@ Title: ${writing.title}
 Text:
 ${text.slice(0, 3000)}`
 
-      console.log('[reviewWriting] calling ai.run...')
       let rawResult: unknown
       try {
         rawResult = await ai.run('@cf/meta/llama-4-scout-17b-16e-instruct' as Parameters<Ai['run']>[0], {
@@ -206,8 +202,6 @@ ${text.slice(0, 3000)}`
         throw aiErr
       }
 
-      console.log('[reviewWriting] ai raw result type:', typeof rawResult, 'keys:', rawResult && typeof rawResult === 'object' ? Object.keys(rawResult as object) : 'N/A')
-      console.log('[reviewWriting] ai raw result:', JSON.stringify(rawResult)?.slice(0, 300))
 
       // Llama 4 Scout may return { response } or { choices: [{ message: { content } }] }
       let raw = ''
@@ -224,7 +218,6 @@ ${text.slice(0, 3000)}`
         }
       }
 
-      console.log('[reviewWriting] extracted raw text:', raw.slice(0, 200))
       let parsed: { feedback: string; suggestions: string[] }
       try {
         const jsonStart = raw.indexOf('{')

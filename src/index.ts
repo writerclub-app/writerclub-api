@@ -31,7 +31,6 @@ app.route('/ai', ai)
 
 // ── GraphQL ───────────────────────────────────────────────────────────────────
 app.all('/graphql', async (c) => {
-  console.log('[graphql handler] env keys:', Object.keys(c.env))
   try {
     const yoga = createGraphQLHandler(c.env)
     return yoga.fetch(c.req.raw, c.env)
